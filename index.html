@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+
+<html lang="ja">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Tsubasa Support</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;font:15px system-ui;background:#f1f5f9;color:#173047}
+
+header{background:#173047;color:white;padding:24px}
+
+header h2{margin:0 0 8px}
+
+main{max-width:1050px;margin:auto;padding:16px}
+
+nav{display:flex;flex-wrap:wrap;gap:8px}
+
+button,input,select{font:inherit;padding:12px;border:1px solid #bbc9d5;border-radius:8px}
+
+input,select{width:100%;background:white;color:#173047}
+
+button{background:#176c78;color:white;cursor:pointer}
+
+section{background:white;padding:18px;margin:15px 0;border-radius:12px}
+
+form{display:grid;gap:12px}
+
+table{border-collapse:collapse;width:100%;font-size:13px}
+
+td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left;white-space:nowrap}
+
+.scroll{overflow:auto}
+
+small{color:#64748b}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+
+.metric{background:#eef5f6;border-radius:10px;padding:16px}
+
+.metric strong{display:block;font-size:22px;margin-top:8px}
+
+@media print{nav,form,button,.warning{display:none}section{break-inside:avoid}}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<h2>TSUBASA SUPPORT</h2>
+
+<div>Business Management System</div>
+
+<small style="color:white">試作版 / Protótipo</small>
+
+</header>
+
+<main>
+
+<p class="warning">試作専用・実在の顧客情報は入力しないでください。</p>
+
+<nav id="nav"></nav>
+
+<section id="view"></section>
+
+</main>
+
+<script>
+
+const defs={
+
+顧客:['氏名 / Nome','電話 / Telefone','家族・関係 / Família'],
+
+案件:['顧客 / Cliente','対象者 / Beneficiário','サービス / Serviço','予約日時 / Data','場所 / Local','進捗 / Status','金額 / Valor','入金 / Pagamento'],
+
+経費:['日付 / Data','科目 / Categoria','内容 / Descrição','金額 / Valor']
+
+};
+
+let db=JSON.parse(localStorage.getItem('tsubasa-demo')||'{"顧客":[],"案件":[],"経費":[]}');
+
+let page='概要',edit=-1;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const save=()=>localStorage.setItem('tsubasa-demo',JSON.stringify(db));
+
+const yen=n=>'¥'+Number(n).toLocaleString('ja-JP');
+
+const nav=document.querySelector('#nav');
+
+const v=document.querySelector('#view');
+
+['概要','顧客','案件','カレンダー','経費','集計'].forEach(p=>{
+
+let b=document.createElement('button');
+
+b.textContent=p;
+
+b.onclick=()=>{page=p;edit=-1;render()};
+
+nav.append(b);
+
+});
+
+function table(p,rows,actions=false){
+
+return '<div class="scroll"><table><thead><tr>'+
+
+defs[p].map(x=>'<th>'+x+'</th>').join('')+
+
+(actions?'<th>操作</th>':'')+
+
+'</tr></thead><tbody>'+
+
+rows.map((r,i)=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+
+
+(actions?`<td><button onclick="change(${i})">編集</button> <button onclick="removeRow(${i})">削除</button></td>`:'')+
+
+'</tr>').join('')+
+
+'</tbody></table></div>';
+
+}
+
+function change(i){edit=i;render()}
+
+function removeRow(i){
+
+if(confirm('削除しますか？')){
+
+db[page].splice(i,1);
+
+save();edit=-1;render();
+
+}
+
+}
+
+function csv(p){
+
+let a=[defs[p],...db[p]].map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n');
+
+let u=URL.createObjectURL(new Blob(['\ufeff'+a],{type:'text/csv'}));
+
+let l=document.createElement('a');
+
+l.href=u;l.download=p+'.csv';l.click();
+
+setTimeout(()=>URL.revokeObjectURL(u),1000);
+
+}
+
+function render(){
+
+if(defs[page]){
+
+let r=db[page][edit]||[];
+
+v.innerHTML='<h2>'+page+'</h2><form id="f">'+defs[page].map((x,i)=>{
+
+let opts=page==='案件'?({
+
+2:['医療通訳','電話通訳','翻訳','行政サポート','営業代行','その他'],
+
+5:['受付','病院調整中','日程調整中','確定','完了','キャンセル'],
+
+7:['未入金','入金済']
+
+}[i]):null;
+
+if(page==='経費'&&i===1)opts=['交通費','通信費','外注費','消耗品費','広告宣伝費','旅費交通費','その他'];
+
+return '<label>'+x+'<br>'+
+
+(opts?'<select name="f'+i+'">'+opts.map(o=>'<option '+(r[i]===o?'selected':'')+'>'+o+'</option>').join('')+'</select>':
+
+`<input name="f${i}" value="${esc(r[i])}" ${x.includes('金額')?'type="number" min="0"':x.includes('予約日時')?'type="datetime-local"':x.startsWith('日付')?'type="date"':''}>`)+'</label>';
+
+}).join('')+'<button>保存 / Salvar</button></form>'+
+
+table(page,db[page],true)+
+
+`<p><button onclick="csv('${page}')">CSV出力</button></p>`;
+
+document.querySelector('#f').onsubmit=e=>{
+
+e.preventDefault();
+
+let a=[...new FormData(e.target).values()];
+
+if(!a[0]){alert('最初の項目を入力してください');return}
+
+if(edit<0)db[page].push(a);else db[page][edit]=a;
+
+save();edit=-1;render();
+
+};
+
+return;
+
+}
+
+if(page==='カレンダー'){
+
+v.innerHTML='<h2>予約一覧 / Agenda</h2>'+
+
+table('案件',[...db.案件].filter(r=>r[5]!=='キャンセル').sort((a,b)=>a[3].localeCompare(b[3])));
+
+return;
+
+}
+
+let done=db.案件.filter(r=>r[5]==='完了');
+
+let sum=a=>a.reduce((s,r)=>s+Number(r[6]||0),0);
+
+let expense=db.経費.reduce((s,r)=>s+Number(r[3]||0),0);
+
+let pending=db.案件.filter(r=>!['完了','キャンセル'].includes(r[5])).length;
+
+v.innerHTML=`<h2>${page} / Painel</h2>
+
+<div class="cards">
+
+<div class="metric">売上 / Receita<strong>${yen(sum(done))}</strong></div>
+
+<div class="metric">未入金 / Pendente<strong>${yen(sum(done.filter(r=>r[7]!=='入金済')))}</strong></div>
+
+<div class="metric">経費 / Despesas<strong>${yen(expense)}</strong></div>
+
+<div class="metric">収支差額 / Saldo<strong>${yen(sum(done)-expense)}</strong></div>
+
+<div class="metric">顧客 / Clientes<strong>${db.顧客.length}</strong></div>
+
+<div class="metric">対応中 / Em andamento<strong>${pending}</strong></div>
+
+</div>
+
+<p><small>全期間の簡易集計。正式な税務帳簿ではありません。</small></p>
+
+<h3>案件明細</h3>
+
+${table('案件',db.案件)}
+
+<h3>経費明細</h3>
+
+${table('経費',db.経費)}
+
+<p><button onclick="csv('案件')">売上・案件CSV</button>
+
+<button onclick="csv('経費')">経費CSV</button></p>
+
+<button onclick="window.print()">印刷 / PDF</button>`;
+
+}
+
+render();
+
+</script>
+
+</body>
+
+</html>
